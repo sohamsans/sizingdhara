@@ -1,0 +1,757 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ICE Tailsitter Design Drivers</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&family=Merriweather:ital,wght@0,300;0,700;1,300&display=swap" rel="stylesheet">
+
+    <!-- Configuration & Custom CSS -->
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    colors: {
+                        base: {
+                            50: '#fcfbf9', // Very light warm neutral
+                            100: '#f5f3ec',
+                            200: '#e8e4d8',
+                            300: '#d5cfbe',
+                            800: '#4a463f',
+                            900: '#2d2a25', // Dark slate/brown
+                        },
+                        accent: {
+                            500: '#c26d5c', // Terracotta
+                            600: '#a85a4a',
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        serif: ['Merriweather', 'serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #fcfbf9;
+            color: #2d2a25;
+            scroll-behavior: smooth;
+        }
+
+        /* * Chart Container Styling
+         * Critically manages dimensions, prevents overflow, and ensures 
+         * responsive behavior for Chart.js canvas elements.
+         */
+        .chart-container {
+            position: relative;
+            width: 100%;
+            max-width: 800px; /* Constrains width on large screens */
+            margin-left: auto;
+            margin-right: auto;
+            height: 350px; /* Base height */
+            max-height: 50vh; /* Prevents taking up too much vertical space */
+            border-radius: 0.75rem;
+            overflow: hidden;
+            background-color: #ffffff;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05), 0 2px 4px -1px rgba(0, 0, 0, 0.03);
+            border: 1px solid #e8e4d8;
+            padding: 1rem;
+        }
+
+        @media (min-width: 768px) {
+            .chart-container {
+                height: 450px;
+            }
+        }
+
+        /* Custom Scrollbar for a polished look */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f5f3ec; 
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d5cfbe; 
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #c26d5c; 
+        }
+
+        /* Equation styling */
+        .math {
+            font-family: 'Merriweather', serif;
+            font-style: italic;
+            background: #f5f3ec;
+            padding: 0.1rem 0.4rem;
+            border-radius: 0.25rem;
+            color: #c26d5c;
+        }
+
+        .math-block {
+            display: block;
+            text-align: center;
+            font-family: 'Merriweather', serif;
+            font-style: italic;
+            font-size: 1.125rem;
+            background: #ffffff;
+            border: 1px solid #e8e4d8;
+            padding: 1rem;
+            border-radius: 0.5rem;
+            margin: 1.5rem 0;
+            color: #4a463f;
+            box-shadow: inset 0 2px 4px 0 rgba(0, 0, 0, 0.02);
+        }
+
+        /* Interactive UI Elements */
+        .slider-custom {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 6px;
+            background: #e8e4d8;
+            border-radius: 5px;
+            outline: none;
+        }
+        .slider-custom::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 18px;
+            height: 18px;
+            border-radius: 50%;
+            background: #c26d5c;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .slider-custom::-webkit-slider-thumb:hover {
+            transform: scale(1.2);
+        }
+    </style>
+</head>
+<body class="antialiased">
+
+    <!-- Chosen Palette: Warm Neutrals with Terracotta Accents. Background (#fcfbf9), text (#2d2a25), accent (#c26d5c). Chosen to evoke a sense of focused, calm engineering analysis. -->
+    
+    <!-- Application Structure Plan: 
+         1. Header & Intro: Establishes context and the fundamental "compromise" of tailsitters.
+         2. Sticky Navigation: Allows quick jumping between distinct engineering disciplines.
+         3. Scale Matrix (Section 1): Uses interactive cards to replace a static table. Users click a scale to reveal its specific mission drivers and ICE justifications. This organizes information functionally.
+         4. Aerodynamic Shaping (Section 2): The core visual area. Uses dynamic Chart.js canvas elements hooked to sliders. Users can manipulate Fuselage profiles and Wing planforms to immediately see the geometric results of the math.
+         5. Physics Constraints (Section 3): Focuses on the unique ICE challenges. Features a custom HTML/CSS dynamic diagram for CG migration (demonstrating the crucial fuel placement rule) and breaks down torque/thermal equations into readable chunks.
+         This structure translates a dry engineering report into a "workbench" where parameters can be tweaked and visualized, maximizing understanding of the interconnected variables. -->
+
+    <!-- Visualization & Content Choices: 
+         - Scale Data -> Goal: Inform/Compare -> Viz: Interactive Tabbed Cards -> Justification: Better than a dense table, allows focus on one scale at a time. -> Method: HTML/JS state toggling.
+         - Sears-Haack Body -> Goal: Inform/Change -> Viz: 2D Line Chart (Profile view) -> Justification: Shows the effect of length/radius on optimal volume distribution. -> Method: Chart.js Line Chart (NO SVG).
+         - Wing Planform -> Goal: Change/Relationships -> Viz: 2D Scatter/Polygon Chart -> Justification: Dynamically draws the wing based on Sweep, Taper, and AR equations. Allows users to "build" the wing discussed in the text. -> Method: Chart.js Scatter Plot with lines (NO SVG).
+         - CG Migration -> Goal: Change/Inform -> Viz: HTML/CSS Interactive Balance Beam -> Justification: Visually proves the "Design Rule" that fuel must be placed at the empty CG to maintain stability. -> Method: DOM manipulation, absolute positioning. -->
+
+    <!-- CONFIRMATION: NO SVG graphics used. NO Mermaid JS used. All visualizations are HTML/CSS or HTML Canvas via Chart.js. -->
+
+    <!-- Navigation -->
+    <nav class="sticky top-0 z-50 bg-base-50/90 backdrop-blur border-b border-base-200 shadow-sm">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex justify-between h-16">
+                <div class="flex items-center">
+                    <span class="text-xl font-bold text-base-900 tracking-tight">ICE Tailsitter Architect</span>
+                </div>
+                <div class="hidden md:flex space-x-8 items-center">
+                    <a href="#scaling" class="text-base-800 hover:text-accent-500 font-medium transition">1. Scale & Mission</a>
+                    <a href="#aero" class="text-base-800 hover:text-accent-500 font-medium transition">2. Aerodynamics</a>
+                    <a href="#physics" class="text-base-800 hover:text-accent-500 font-medium transition">3. Sizing & Physics</a>
+                </div>
+            </div>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-24">
+
+        <!-- Introduction -->
+        <header class="text-center max-w-3xl mx-auto space-y-6">
+            <h1 class="text-4xl md:text-5xl font-bold text-base-900 font-serif leading-tight">
+                The Engineering Drivers of <br> <span class="text-accent-500">ICE Tailsitters</span>
+            </h1>
+            <p class="text-lg text-base-800 leading-relaxed">
+                Designing an Internal Combustion Engine (ICE) tailsitter is a balancing act of physics. Every geometric choice is a compromise between the <strong class="text-base-900">zero-airspeed hover state</strong> and the <strong class="text-base-900">high-speed cruise state</strong>. Explore the scaling laws, aerodynamic constraints, and physical forces governing these unique aircraft.
+            </p>
+        </header>
+
+        <!-- SECTION 1: Scaling Philosophies -->
+        <section id="scaling" class="scroll-mt-24">
+            <div class="mb-8">
+                <h2 class="text-3xl font-bold text-base-900 mb-4">1. Scaling Philosophies</h2>
+                <p class="text-base-800">
+                    The design philosophy shifts radically depending on the scale. The cube-square law dictates that as size increases, volume (and thus mass/fuel capacity) scales faster than wing area. Select a scale class below to explore its specific drivers.
+                </p>
+            </div>
+
+            <div class="grid md:grid-cols-4 gap-4 mb-8" id="scale-buttons">
+                <!-- Populated by JS -->
+            </div>
+
+            <div id="scale-details" class="bg-white rounded-xl shadow-sm border border-base-200 p-8 min-h-[250px] transition-all duration-300">
+                <!-- Populated by JS -->
+            </div>
+        </section>
+
+        <!-- SECTION 2: Aerodynamics -->
+        <section id="aero" class="scroll-mt-24">
+            <div class="mb-12">
+                <h2 class="text-3xl font-bold text-base-900 mb-4">2. Aerodynamic Design Drivers</h2>
+                <p class="text-base-800">
+                    The shape of a tailsitter is dictated by minimizing drag in forward flight while maintaining authority in hover. Explore the mathematical shaping of the fuselage and wing planform.
+                </p>
+            </div>
+
+            <div class="grid lg:grid-cols-2 gap-12">
+                
+                <!-- 2.1 Fuselage -->
+                <div class="bg-white p-6 rounded-xl border border-base-200 shadow-sm flex flex-col">
+                    <h3 class="text-xl font-bold text-base-900 mb-2">Nose & Fuselage Shaping</h3>
+                    <p class="text-sm text-base-800 mb-4">
+                        For minimum wave and profile drag, volume distribution should approximate a <strong class="text-accent-600">Sears-Haack body</strong>. The fuselage acts as a vertical column in hover.
+                    </p>
+                    
+                    <div class="math-block text-sm md:text-base">
+                        S(x) = &pi; R<sup>2</sup> [ 4 (x/l) (1 - x/l) ]<sup>3/2</sup>
+                    </div>
+
+                    <!-- Controls -->
+                    <div class="space-y-4 mb-6 bg-base-50 p-4 rounded-lg">
+                        <div>
+                            <label class="flex justify-between text-sm font-semibold text-base-900 mb-1">
+                                <span>Length (<span class="math">l</span>)</span>
+                                <span id="sh-l-val">10 m</span>
+                            </label>
+                            <input type="range" id="sh-l" min="2" max="20" value="10" step="0.5" class="slider-custom">
+                        </div>
+                        <div>
+                            <label class="flex justify-between text-sm font-semibold text-base-900 mb-1">
+                                <span>Max Radius (<span class="math">R</span>)</span>
+                                <span id="sh-r-val">1.0 m</span>
+                            </label>
+                            <input type="range" id="sh-r" min="0.2" max="3" value="1.0" step="0.1" class="slider-custom">
+                        </div>
+                    </div>
+
+                    <!-- Chart Container -->
+                    <div class="chart-container flex-grow">
+                        <canvas id="searsHaackChart"></canvas>
+                    </div>
+                </div>
+
+                <!-- 2.2 Wing Planform -->
+                <div class="bg-white p-6 rounded-xl border border-base-200 shadow-sm flex flex-col">
+                    <h3 class="text-xl font-bold text-base-900 mb-2">Wing Planform Optimization</h3>
+                    <p class="text-sm text-base-800 mb-4">
+                        Tailsitter wings balance hover rigidity, pitch stability (Static Margin), and cruise efficiency. Use the sliders to construct a wing and observe the trade-offs.
+                    </p>
+
+                    <!-- Controls -->
+                    <div class="space-y-4 mb-6 bg-base-50 p-4 rounded-lg">
+                        <div>
+                            <label class="flex justify-between text-sm font-semibold text-base-900 mb-1">
+                                <span>Sweep Angle (<span class="math">&Lambda;</span>)</span>
+                                <span id="wing-sweep-val">15&deg;</span>
+                            </label>
+                            <input type="range" id="wing-sweep" min="-10" max="60" value="15" step="1" class="slider-custom">
+                            <p class="text-xs text-base-800 mt-1">Aft sweep pushes the aerodynamic center rearward, balancing heavy ICE engines, but reduces <span class="math">C<sub>L&alpha;</sub></span>.</p>
+                        </div>
+                        <div>
+                            <label class="flex justify-between text-sm font-semibold text-base-900 mb-1">
+                                <span>Taper Ratio (<span class="math">&lambda;</span>)</span>
+                                <span id="wing-taper-val">0.5</span>
+                            </label>
+                            <input type="range" id="wing-taper" min="0" max="1" value="0.5" step="0.1" class="slider-custom">
+                            <p class="text-xs text-base-800 mt-1">Optimal <span class="math">&lambda; &approx; 0.4 - 0.5</span> minimizes induced drag. <span class="math">&lambda; = 0</span> causes tip stall.</p>
+                        </div>
+                        <div>
+                            <label class="flex justify-between text-sm font-semibold text-base-900 mb-1">
+                                <span>Aspect Ratio (<span class="math">AR</span>)</span>
+                                <span id="wing-ar-val">6</span>
+                            </label>
+                            <input type="range" id="wing-ar" min="2" max="15" value="6" step="0.5" class="slider-custom">
+                            <p class="text-xs text-base-800 mt-1">High AR increases endurance but creates a massive moment of inertia, making hover sluggish.</p>
+                        </div>
+                    </div>
+
+                    <!-- Chart Container -->
+                    <div class="chart-container flex-grow bg-base-100/50">
+                        <canvas id="wingChart"></canvas>
+                    </div>
+                </div>
+
+            </div>
+        </section>
+
+        <!-- SECTION 3: Physics & Sizing -->
+        <section id="physics" class="scroll-mt-24 mb-24">
+            <div class="mb-12">
+                <h2 class="text-3xl font-bold text-base-900 mb-4">3. ICE-Specific Sizing & Physics</h2>
+                <p class="text-base-800">
+                    Unlike electric tailsitters, Internal Combustion Engines introduce severe constraints involving moving masses, extreme torques, and thermal management at zero airspeed.
+                </p>
+            </div>
+
+            <!-- 3.1 CG Migration -->
+            <div class="bg-white p-8 rounded-xl border border-base-200 shadow-sm mb-8">
+                <div class="md:flex gap-8 items-center">
+                    <div class="md:w-1/2">
+                        <h3 class="text-2xl font-bold text-base-900 mb-3">1. Fuel Burn & CG Migration</h3>
+                        <p class="text-base-800 mb-4">
+                            As fuel burns, mass decreases and the Center of Gravity (CG) moves. If the CG moves behind the Aerodynamic Center, the aircraft becomes unstable.
+                        </p>
+                        <div class="math-block text-sm">
+                            x<sub>cg, current</sub> = (W<sub>empty</sub> &middot; x<sub>cg, empty</sub> + W<sub>fuel</sub> &middot; x<sub>fuel</sub>) / (W<sub>empty</sub> + W<sub>fuel</sub>)
+                        </div>
+                        <div class="bg-accent-50 border-l-4 border-accent-500 p-4 rounded-r">
+                            <h4 class="font-bold text-accent-600">The Design Rule</h4>
+                            <p class="text-sm text-base-900 mt-1">The fuel tank <strong class="underline">must</strong> be placed exactly on the <span class="math">x<sub>cg, empty</sub></span> coordinate. If placed elsewhere, the aircraft becomes unstable as fuel burns.</p>
+                        </div>
+                    </div>
+                    
+                    <div class="md:w-1/2 mt-8 md:mt-0 bg-base-50 p-6 rounded-xl border border-base-200">
+                        <h4 class="font-bold text-base-900 mb-4 text-center">Interactive Balance Simulator</h4>
+                        
+                        <!-- Visualization area -->
+                        <div class="relative h-24 mb-10 w-full flex items-end justify-center">
+                            <!-- Fuselage body -->
+                            <div class="absolute bottom-6 w-[90%] h-8 bg-base-300 rounded-sm border-2 border-base-800 flex items-center shadow-md z-10">
+                                <span class="text-xs font-bold w-full text-center text-base-800 opacity-50">FUSELAGE</span>
+                            </div>
+                            
+                            <!-- Fuel Tank Marker -->
+                            <div id="tank-marker" class="absolute bottom-6 w-10 h-10 bg-blue-400/80 border-2 border-blue-600 rounded flex items-center justify-center z-20 transition-all duration-75" style="left: 50%; transform: translateX(-50%);">
+                                <span class="text-[10px] font-bold text-white">FUEL</span>
+                            </div>
+
+                            <!-- Empty CG Marker (Fixed) -->
+                            <div class="absolute bottom-1 w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-b-[16px] border-b-base-800 z-10" style="left: 40%; transform: translateX(-50%);" title="Empty CG"></div>
+                            <span class="absolute -bottom-4 text-[10px] font-bold text-base-800 z-10" style="left: 40%; transform: translateX(-50%);">Empty CG</span>
+
+                            <!-- Current CG Marker (Dynamic Pivot) -->
+                            <div id="cg-marker" class="absolute bottom-0 w-0 h-0 border-l-[12px] border-l-transparent border-r-[12px] border-r-transparent border-b-[24px] border-b-accent-500 z-30 transition-all duration-75" style="left: 40%; transform: translateX(-50%);"></div>
+                            <span id="cg-label" class="absolute -bottom-5 text-xs font-bold text-accent-600 z-30 transition-all duration-75" style="left: 40%; transform: translateX(-50%);">Current CG</span>
+                        </div>
+
+                        <!-- Sliders -->
+                        <div class="space-y-4">
+                            <div>
+                                <label class="flex justify-between text-sm font-semibold text-base-900 mb-1">
+                                    <span>Fuel Tank Location</span>
+                                    <span id="sim-tank-val">Matched to Empty CG</span>
+                                </label>
+                                <input type="range" id="sim-tank" min="10" max="90" value="40" class="slider-custom">
+                            </div>
+                            <div>
+                                <label class="flex justify-between text-sm font-semibold text-base-900 mb-1">
+                                    <span>Fuel Remaining (<span class="math">W<sub>fuel</sub></span>)</span>
+                                    <span id="sim-fuel-val">100%</span>
+                                </label>
+                                <input type="range" id="sim-fuel" min="0" max="100" value="100" class="slider-custom">
+                            </div>
+                        </div>
+                        <div id="sim-warning" class="mt-4 text-sm font-bold text-center h-5 transition-colors duration-300">
+                            <!-- Warning text injected here -->
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 3.2 & 3.3 Grid -->
+            <div class="grid md:grid-cols-2 gap-8">
+                <div class="bg-white p-6 rounded-xl border border-base-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-xl font-bold text-base-900">2. Gyroscopic Torque Rejection</h3>
+                        <span class="text-3xl text-base-300">&#8635;</span>
+                    </div>
+                    <p class="text-sm text-base-800 mb-4">
+                        A single ICE swinging a massive propeller generates immense torque. Without a heavy coaxial gearbox, large control surfaces (elevons) placed deep in the propwash must counter this in hover.
+                    </p>
+                    <div class="math-block text-sm">
+                        &tau; = I<sub>prop</sub> &middot; &alpha;<sub>angular</sub> + &omega;<sub>prop</sub> &times; L<sub>engine</sub>
+                    </div>
+                    <p class="text-sm text-base-800 mt-4">
+                        The aerodynamic force generated by elevons (<span class="math">F<sub>elevon</sub></span>) acting at a moment arm (<span class="math">d</span>) from the roll axis must satisfy:
+                    </p>
+                    <div class="text-center font-serif italic font-bold text-accent-600 mt-2 text-lg">
+                        F<sub>elevon</sub> &middot; d &ge; &tau;<sub>engine</sub>
+                    </div>
+                </div>
+
+                <div class="bg-white p-6 rounded-xl border border-base-200 shadow-sm">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-xl font-bold text-base-900">3. Thermal Sizing</h3>
+                        <span class="text-3xl text-accent-500 opacity-60">&#9832;</span>
+                    </div>
+                    <p class="text-sm text-base-800 mb-4">
+                        In hover, airspeed <span class="math">V<sub>&infin;</sub> = 0</span>. The engine is cooled purely by the induced velocity of the propeller slipstream (<span class="math">v<sub>i</sub></span>).
+                    </p>
+                    <div class="math-block text-sm">
+                        v<sub>i</sub> = &radic;( T / (2 &rho; A<sub>disk</sub>) )
+                    </div>
+                    <p class="text-sm text-base-800 mt-4 bg-base-50 p-3 rounded border border-base-200">
+                        <strong>The Hover Cooling Constraint:</strong> Cowling intakes must be sized so the mass flow rate of air (<span class="math">m&#729; = &rho; &middot; A<sub>intake</sub> &middot; v<sub>i</sub></span>) dissipates ICE waste heat. Since ICE efficiency is &sim;25%, <strong>75% of fuel energy becomes heat</strong> that must be evacuated at zero airspeed.
+                    </p>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <footer class="bg-base-900 py-8 text-center text-base-300 text-sm">
+        <p>Interactive Architecture generated from "ICE Tailsitter design drivers" Engineering Report.</p>
+    </footer>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // --- 1. Scaling Philosophies Logic ---
+        const scaleData = {
+            micro: {
+                title: "Micro / Tactical",
+                mass: "< 5 kg",
+                mission: "Over-the-hill ISR, rapid deployment.",
+                driver: "Thrust-to-Weight, wind gust rejection in hover.",
+                ice: "High-RPM 2-Stroke Nitro/Gasoline",
+                justification: "High power density, terrible SFC (Specific Fuel Consumption), high vibration. Justified by the incredibly small scale where weight is paramount."
+            },
+            small: {
+                title: "Small / Tier II",
+                mass: "10 - 50 kg",
+                mission: "Pipeline inspection, long-range mapping.",
+                driver: "Endurance, payload integration (gimbals), transition stability.",
+                ice: "Small Displacement Rotary (Wankel)",
+                justification: "Minimal vibration (crucial for optics stability), good power-to-weight ratio, acceptable SFC for the required endurance."
+            },
+            male: {
+                title: "MALE",
+                mass: "500 - 1500 kg",
+                mission: "Persistent surveillance, border patrol.",
+                driver: "Aerodynamic efficiency (L/D), fuel fraction, thermal management.",
+                ice: "Heavy Fuel (JP-8/Diesel) Piston",
+                justification: "Best SFC, highly reliable. Requires massive wing area and heavy gearing to turn large, efficient propellers."
+            },
+            hale: {
+                title: "HALE",
+                mass: "> 2000 kg",
+                mission: "Atmospheric satellite, communications relay.",
+                driver: "Wing loading, engine aspiration (turbocharging at altitude).",
+                ice: "Various / Concept",
+                justification: "Note: Tailsitters are exceptionally rare at HALE. The massive wing area required for high altitude makes vertical hover structurally infeasible against winds."
+            }
+        };
+
+        const buttonsContainer = document.getElementById('scale-buttons');
+        const detailsContainer = document.getElementById('scale-details');
+        let activeScale = 'male'; // Changed from 'mALE' to match object keys
+
+        function renderScaleSection() {
+            buttonsContainer.innerHTML = '';
+            Object.keys(scaleData).forEach(key => {
+                const btn = document.createElement('button');
+                const isActive = key === activeScale;
+                btn.className = `py-3 px-4 rounded-lg font-bold transition-all border-2 text-sm md:text-base ${
+                    isActive 
+                    ? 'bg-accent-500 text-white border-accent-500 shadow-md' 
+                    : 'bg-white text-base-800 border-base-200 hover:border-accent-500 hover:text-accent-500'
+                }`;
+                btn.innerText = scaleData[key].title;
+                btn.onclick = () => {
+                    activeScale = key;
+                    renderScaleSection();
+                };
+                buttonsContainer.appendChild(btn);
+            });
+
+            const data = scaleData[activeScale];
+            detailsContainer.innerHTML = `
+                <div class="flex flex-col md:flex-row gap-8">
+                    <div class="md:w-1/3 border-r border-base-200 pr-4">
+                        <div class="text-4xl font-light text-accent-500 mb-2">${data.mass}</div>
+                        <h4 class="font-bold text-base-900 text-lg">${data.title}</h4>
+                        <div class="mt-4 p-3 bg-base-50 rounded text-sm text-base-800 border border-base-200">
+                            <strong>Primary Driver:</strong><br>${data.driver}
+                        </div>
+                    </div>
+                    <div class="md:w-2/3 space-y-4">
+                        <div>
+                            <h5 class="text-xs uppercase tracking-widest text-base-800 font-bold mb-1">Mission Profile</h5>
+                            <p class="text-base-900">${data.mission}</p>
+                        </div>
+                        <div class="bg-white border-l-4 border-accent-500 p-4 shadow-sm rounded">
+                            <h5 class="text-xs uppercase tracking-widest text-base-800 font-bold mb-1">ICE Selection</h5>
+                            <p class="font-bold text-base-900 text-lg mb-2">${data.ice}</p>
+                            <p class="text-sm text-base-800">${data.justification}</p>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+        renderScaleSection();
+
+
+        // --- Chart.js Global Defaults ---
+        Chart.defaults.font.family = "'Inter', sans-serif";
+        Chart.defaults.color = '#4a463f';
+
+
+        // --- 2.1 Sears-Haack Chart Logic ---
+        const shCtx = document.getElementById('searsHaackChart').getContext('2d');
+        const shLInput = document.getElementById('sh-l');
+        const shRInput = document.getElementById('sh-r');
+        const shLVal = document.getElementById('sh-l-val');
+        const shRVal = document.getElementById('sh-r-val');
+
+        const shChart = new Chart(shCtx, {
+            type: 'line',
+            data: {
+                labels: [],
+                datasets: [
+                    {
+                        label: 'Upper Profile (+r)',
+                        data: [],
+                        borderColor: '#c26d5c',
+                        backgroundColor: 'rgba(194, 109, 92, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        pointRadius: 0,
+                        tension: 0.4
+                    },
+                    {
+                        label: 'Lower Profile (-r)',
+                        data: [],
+                        borderColor: '#c26d5c',
+                        backgroundColor: 'rgba(194, 109, 92, 0.1)',
+                        borderWidth: 2,
+                        fill: true,
+                        pointRadius: 0,
+                        tension: 0.4
+                    }
+                ]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false, // CRITICAL for chart-container
+                plugins: {
+                    legend: { display: false },
+                    tooltip: {
+                        callbacks: {
+                            label: function(context) {
+                                return `Radius: ${Math.abs(context.parsed.y).toFixed(2)} m`;
+                            }
+                        }
+                    }
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Distance along fuselage (x)' },
+                        grid: { color: '#e8e4d8' }
+                    },
+                    y: {
+                        title: { display: true, text: 'Radius r(x)' },
+                        min: -4, max: 4, // Fixed bounds to see shape change
+                        grid: { color: '#e8e4d8' }
+                    }
+                }
+            }
+        });
+
+        function updateSearsHaack() {
+            const L = parseFloat(shLInput.value);
+            const R = parseFloat(shRInput.value);
+            shLVal.innerText = `${L} m`;
+            shRVal.innerText = `${R} m`;
+
+            const labels = [];
+            const dataUpper = [];
+            const dataLower = [];
+            const steps = 50;
+
+            for (let i = 0; i <= steps; i++) {
+                const x = (i / steps) * L;
+                labels.push(x.toFixed(1));
+                
+                // Radius r(x) = R * [ 4 * (x/L) * (1 - x/L) ]^0.75
+                // Area S(x) = PI * r(x)^2 -> which matches the formula in text.
+                const base = 4 * (x / L) * (1 - (x / L));
+                let r = 0;
+                if (base > 0) {
+                    r = R * Math.pow(base, 0.75);
+                }
+                dataUpper.push(r);
+                dataLower.push(-r);
+            }
+
+            shChart.data.labels = labels;
+            shChart.data.datasets[0].data = dataUpper;
+            shChart.data.datasets[1].data = dataLower;
+            shChart.update();
+        }
+
+        shLInput.addEventListener('input', updateSearsHaack);
+        shRInput.addEventListener('input', updateSearsHaack);
+        updateSearsHaack();
+
+
+        // --- 2.2 Wing Planform Chart Logic ---
+        const wingCtx = document.getElementById('wingChart').getContext('2d');
+        const sweepInput = document.getElementById('wing-sweep');
+        const taperInput = document.getElementById('wing-taper');
+        const arInput = document.getElementById('wing-ar');
+        
+        const sweepVal = document.getElementById('wing-sweep-val');
+        const taperVal = document.getElementById('wing-taper-val');
+        const arVal = document.getElementById('wing-ar-val');
+
+        const wingChart = new Chart(wingCtx, {
+            type: 'scatter',
+            data: {
+                datasets: [{
+                    label: 'Wing Half-Span',
+                    data: [],
+                    borderColor: '#2d2a25',
+                    backgroundColor: 'rgba(45, 42, 37, 0.1)',
+                    borderWidth: 2,
+                    showLine: true,
+                    fill: true,
+                    pointRadius: 3,
+                    pointBackgroundColor: '#c26d5c'
+                }]
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false, // CRITICAL
+                animation: { duration: 200 }, // Smooth updates
+                plugins: {
+                    legend: { display: false },
+                    tooltip: { enabled: false }
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: 'Spanwise Direction (y)' },
+                        min: 0, max: 15,
+                        grid: { color: '#e8e4d8' }
+                    },
+                    y: {
+                        title: { display: true, text: 'Chordwise Direction (x) - Flow goes down' },
+                        min: -5, max: 10,
+                        reverse: true, // Standard aero drawing: leading edge up
+                        grid: { color: '#e8e4d8' }
+                    }
+                }
+            }
+        });
+
+        function updateWing() {
+            const sweepDeg = parseFloat(sweepInput.value);
+            const lambda = parseFloat(taperInput.value);
+            const AR = parseFloat(arInput.value);
+
+            sweepVal.innerHTML = `${sweepDeg}&deg;`;
+            taperVal.innerText = lambda;
+            arVal.innerText = AR;
+
+            // Geometry calculations (Simplified for visualization mapping)
+            // Let's fix Reference Area S = 20 to see scaling properly.
+            const S = 20; 
+            const b = Math.sqrt(AR * S); // Full span
+            const half_b = b / 2;
+            
+            // Root chord
+            const c_r = (2 * S) / (b * (1 + lambda));
+            const c_t = lambda * c_r;
+
+            const sweepRad = sweepDeg * (Math.PI / 180);
+            
+            // Calculate coordinates (x is spanwise, y is chordwise for Chart.js standard x/y)
+            // Note: In Chart.js, we want X to be span, Y to be chord for horizontal drawing.
+            // Root Leading Edge
+            const p1 = { x: 0, y: 0 };
+            // Tip Leading Edge
+            const tipLE_y = half_b * Math.tan(sweepRad);
+            const p2 = { x: half_b, y: tipLE_y };
+            // Tip Trailing Edge
+            const p3 = { x: half_b, y: tipLE_y + c_t };
+            // Root Trailing Edge
+            const p4 = { x: 0, y: c_r };
+
+            // Polygon points: root LE -> tip LE -> tip TE -> root TE -> root LE
+            wingChart.data.datasets[0].data = [p1, p2, p3, p4, p1];
+            wingChart.update();
+        }
+
+        sweepInput.addEventListener('input', updateWing);
+        taperInput.addEventListener('input', updateWing);
+        arInput.addEventListener('input', updateWing);
+        updateWing();
+
+
+        // --- 3.1 CG Migration Logic ---
+        const tankSlider = document.getElementById('sim-tank');
+        const fuelSlider = document.getElementById('sim-fuel');
+        
+        const tankVal = document.getElementById('sim-tank-val');
+        const fuelVal = document.getElementById('sim-fuel-val');
+        
+        const tankMarker = document.getElementById('tank-marker');
+        const cgMarker = document.getElementById('cg-marker');
+        const cgLabel = document.getElementById('cg-label');
+        const warningDiv = document.getElementById('sim-warning');
+
+        const W_empty = 100; // Fixed empty weight
+        const W_fuel_max = 50; // Max fuel capacity
+        const X_empty = 40; // Empty CG is fixed at 40% of fuselage visual length
+
+        function updateBalance() {
+            const x_fuel = parseFloat(tankSlider.value);
+            const fuelPercent = parseFloat(fuelSlider.value);
+            
+            const W_fuel_current = (fuelPercent / 100) * W_fuel_max;
+
+            // Math execution
+            const x_cg = ((W_empty * X_empty) + (W_fuel_current * x_fuel)) / (W_empty + W_fuel_current);
+
+            // UI Updates
+            if (x_fuel === X_empty) {
+                tankVal.innerText = "Matched to Empty CG (Optimal)";
+                tankVal.className = "text-green-600 font-bold";
+            } else {
+                tankVal.innerText = `At ${x_fuel}% (Sub-optimal)`;
+                tankVal.className = "text-accent-600 font-bold";
+            }
+            fuelVal.innerText = `${fuelPercent}%`;
+
+            // Visual Movement
+            tankMarker.style.left = `${x_fuel}%`;
+            cgMarker.style.left = `${x_cg}%`;
+            cgLabel.style.left = `${x_cg}%`;
+
+            // Logic Check & Warnings
+            const drift = Math.abs(x_cg - X_empty);
+            if (drift < 0.1) {
+                warningDiv.innerText = "✓ Stable. CG remains fixed as fuel burns.";
+                warningDiv.className = "mt-4 text-sm font-bold text-center h-5 transition-colors duration-300 text-green-600";
+                cgMarker.style.borderBottomColor = "#2d2a25"; // Back to neutral
+            } else {
+                warningDiv.innerText = `⚠ Unstable! CG drifted by ${drift.toFixed(1)} units. Control loss likely.`;
+                warningDiv.className = "mt-4 text-sm font-bold text-center h-5 transition-colors duration-300 text-red-600";
+                cgMarker.style.borderBottomColor = "#dc2626"; // Red alert
+            }
+        }
+
+        tankSlider.addEventListener('input', updateBalance);
+        fuelSlider.addEventListener('input', updateBalance);
+        updateBalance(); // init
+    </script>
+</body>
+</html>
